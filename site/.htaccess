@@ -1,0 +1,31 @@
+# Gerado por tools/build.py
+Options -Indexes
+ErrorDocument 404 /404.html
+
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; frame-src https://www.google.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' mailto:; frame-ancestors 'none'"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "DENY"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  <FilesMatch "\.(webp|jpg|png|svg)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} off
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+  RewriteRule ^noticias/?$ / [L,R=301]
+  RewriteRule ^correspondente/?$ /financiamento/#correspondente [L,R=301,NE]
+  RewriteRule ^buscar/?$ /imovel/ [L,R=301]
+  RewriteRule ^mobile(/.*)?$ / [L,R=301]
+  RewriteRule ^imovel/venda/?$ /imovel/ [L,R=301]
+  RewriteRule ^imovel/venda/terreno-residencial(/.*)?$ /imovel/?tipo=terreno [L,R=301]
+  RewriteRule ^imovel/venda/(apartamento|casa|terreno)(/.*)?$ /imovel/?tipo=$1 [L,R=301]
+  RewriteRule ^bairro/ribeirao-preto/([a-z0-9-]+)/?$ /imovel/?bairro=$1 [L,R=301]
+  RewriteRule ^(bairro|condominio)(/.*)?$ /imovel/ [L,R=301]
+  RewriteRule ^imovel/4317888/apartamento-venda-ribeirao-preto-sp-campos-eliseos/?$ /imovel/4317888/apartamento-venda-ribeirao-preto-sp-campos-eliseos-condominio-vitoria-parque-campos-eliseos/ [L,R=301]
+</IfModule>

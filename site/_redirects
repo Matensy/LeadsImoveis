@@ -1,0 +1,15 @@
+/noticias  /  301
+/noticias/*  /  301
+/correspondente  /financiamento/#correspondente  301
+/buscar  /imovel/  301
+/mobile  /  301
+/mobile/*  /  301
+/imovel/venda  /imovel/  301
+/imovel/venda/terreno-residencial/*  /imovel/?tipo=terreno  301
+/imovel/venda/apartamento/*  /imovel/?tipo=apartamento  301
+/imovel/venda/casa/*  /imovel/?tipo=casa  301
+/imovel/venda/terreno/*  /imovel/?tipo=terreno  301
+/bairro/ribeirao-preto/:bairro  /imovel/?bairro=:bairro  301
+/bairro  /imovel/  301
+/condominio/*  /imovel/  301
+/imovel/4317888/apartamento-venda-ribeirao-preto-sp-campos-eliseos  /imovel/4317888/apartamento-venda-ribeirao-preto-sp-campos-eliseos-condominio-vitoria-parque-campos-eliseos/  301
