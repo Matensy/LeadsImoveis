@@ -52,6 +52,7 @@ Para tirar um imóvel vendido, apague o bloco dele e rode o build de novo.
 
 Qualquer hospedagem de arquivos estáticos serve. Suba o **conteúdo** da pasta `site/`.
 
+- **GitHub Pages** (configurado): o workflow `.github/workflows/pages.yml` roda o build e publica a cada push na `main`. Em *Settings → Pages*, o *Source* precisa estar em **GitHub Actions**. Para editar um imóvel basta alterar o JSON (e as fotos) e dar push: o site se atualiza sozinho em ~2 min. Para usar o domínio próprio, coloque-o em *Settings → Pages → Custom domain*; o build ajusta as URLs automaticamente. O Pages não envia cabeçalhos personalizados, por isso a CSP também vai numa tag `<meta>` em cada página.
 - **Netlify / Cloudflare Pages**: usam os arquivos `_headers` (cabeçalhos de segurança, incluindo CSP) e `_redirects` (URLs do site antigo → novas).
 - **Hospedagem com Apache (Hostinger, Locaweb, cPanel)**: usa o `.htaccess` (mesmas regras). Ele é um arquivo oculto: confira se foi enviado.
 

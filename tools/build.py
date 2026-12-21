@@ -33,7 +33,14 @@ OUT = os.path.join(ROOT, 'site')
 
 E = json.load(open(os.path.join(DATA, 'empresa.json'), encoding='utf-8'))
 IMOVEIS = json.load(open(os.path.join(DATA, 'imoveis.json'), encoding='utf-8'))
-SITE = E['site'].rstrip('/')
+# SITE_URL e BASE_PATH vêm do GitHub Actions (URL e subcaminho do Pages).
+# Sem eles, vale o domínio de data/empresa.json na raiz.
+SITE = (os.environ.get('SITE_URL') or E['site']).rstrip('/')
+_base = os.environ.get('BASE_PATH', '').strip('/')
+BASE = f'/{_base}/' if _base else '/'
+CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; "
+       "font-src https://fonts.gstatic.com; script-src 'self'; frame-src https://www.google.com; "
+       "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' mailto:")
 WA = re.sub(r'\D', '', E['whatsapp'])
 ANO = datetime.date.today().year
 HOJE = datetime.date.today().isoformat()
@@ -387,6 +394,7 @@ def pagina(caminho, titulo_pag, descricao, main, *, ativo='', og=None, ld=None, 
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{esc(titulo_pag)}</title>
 <meta name="description" content="{esc(descricao)}">
@@ -1014,18 +1022,17 @@ def pg_404():
   <h1 class="cabecalho__tit">Esta página não existe mais</h1>
   <p>O imóvel pode ter sido vendido ou o endereço mudou. Veja os imóveis disponíveis ou fale com a gente.</p>
   <div class="vazio__acoes">
-    <a class="botao botao--azul" href="/imovel/">Ver imóveis à venda</a>
-    <a class="botao botao--linha" href="/contato/">Falar com a Leads</a>
+    <a class="botao botao--azul" href="{r}imovel/">Ver imóveis à venda</a>
+    <a class="botao botao--linha" href="{r}contato/">Falar com a Leads</a>
   </div>
 </div>'''
     # 404 é servido em qualquer profundidade: usa caminhos absolutos
-    global_r = '/'
     pagina('404.html', 'Página não encontrada | Leads Imóveis', 'Página não encontrada.',
-           lambda r: main(global_r), classe='pg-404')
+           lambda r: main(BASE), classe='pg-404')
     # corrige links relativos do topo/rodapé para absolutos
     p = os.path.join(OUT, '404.html')
     s = open(p, encoding='utf-8').read()
-    s = re.sub(r'(href|src|srcset)="(?!https?:|mailto:|tel:|#|/)', r'\1="/', s)
+    s = re.sub(r'(href|src|srcset)="(?!https?:|mailto:|tel:|#|/)', lambda m: f'{m.group(1)}="{BASE}', s)
     open(p, 'w', encoding='utf-8').write(s)
     PAGINAS.remove('404.html')
 
@@ -1055,21 +1062,20 @@ def redirecionamentos():
         ''.join(f'{a}  {b}  301\n' for a, b in regras))
 
     # páginas-ponte para hospedagens sem _redirects
-    for antigo, novo in (('noticias/', '/'), ('correspondente/', '/financiamento/#correspondente'),
-                         ('buscar/', '/imovel/')):
+    for antigo, novo in (('noticias/', ''), ('correspondente/', 'financiamento/#correspondente'),
+                         ('buscar/', 'imovel/')):
         d = os.path.join(OUT, antigo)
         os.makedirs(d, exist_ok=True)
+        rel = '../' + novo
         open(os.path.join(d, 'index.html'), 'w', encoding='utf-8').write(
             f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Leads Imóveis</title>'
-            f'<meta name="robots" content="noindex"><link rel="canonical" href="{SITE}{novo}">'
-            f'<meta http-equiv="refresh" content="0; url={novo}"></head>'
-            f'<body><a href="{novo}">Continuar</a></body></html>')
+            f'<meta name="robots" content="noindex"><link rel="canonical" href="{SITE}/{novo}">'
+            f'<meta http-equiv="refresh" content="0; url={rel}"></head>'
+            f'<body><a href="{rel}">Continuar</a></body></html>')
 
 
 def extras_servidor():
-    csp = ("default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; "
-           "font-src https://fonts.gstatic.com; script-src 'self'; frame-src https://www.google.com; "
-           "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' mailto:; frame-ancestors 'none'")
+    csp = CSP + "; frame-ancestors 'none'"
     cab = {
         'Content-Security-Policy': csp,
         'X-Content-Type-Options': 'nosniff',

@@ -248,13 +248,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .hero__in { grid-template-columns: minmax(0, 1fr) 340px; gap: 4rem; align-items: end; }
   .hero__texto { padding-bottom: clamp(3rem, 6vw, 4.5rem); }
   .hero__tit { font-stretch: 125%; }
-  .busca { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; }
   .vende { width: 100%; padding-bottom: 9rem; }
   .vende::before, .vende::after { height: 11rem; }
 }
-@media (min-width: 640px) and (max-width: 999.98px) {
+@media (min-width: 640px) and (max-width: 1179.98px) {
   .busca { grid-template-columns: 1fr 1fr; }
   .busca .botao { grid-column: 1 / -1; }
+}
+@media (min-width: 1180px) {
+  .busca { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; }
 }
 
 /* ---------------------------------------------------------------- seções */
