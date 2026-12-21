@@ -23,7 +23,9 @@ from urllib.parse import quote
 try:
     from PIL import Image, ImageDraw, ImageOps
 except ImportError:
-    sys.exit('Instale o Pillow:  python -m pip install pillow')
+    # Sem Pillow o build ainda funciona com as imagens já processadas
+    # (site/img/cache.json); só foto nova ou alterada exige o Pillow.
+    Image = ImageDraw = ImageOps = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'data')
@@ -192,8 +194,19 @@ def ico(nome, cls='ico'):
 LARGURAS = (480, 960, 1600)
 
 
-def recente(dst, src):
-    return os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src)
+CACHE_ARQ = os.path.join(OUT, 'img', 'cache.json')
+CACHE = {}       # lido no início do build
+NOVO_CACHE = {}  # só o que foi usado neste build; gravado no fim
+
+
+def assinatura(path, extra=''):
+    return hashlib.sha1(open(path, 'rb').read()).hexdigest()[:16] + extra
+
+
+def exige_pillow(o_que):
+    if Image is None:
+        sys.exit(f'Para processar {o_que} é preciso o Pillow, que não está instalado. '
+                 'Instale com:  python -m pip install pillow')
 
 
 def processa_fotos(im):
@@ -206,6 +219,17 @@ def processa_fotos(im):
     for n, nome in enumerate(nomes, 1):
         src = os.path.join(pasta, nome)
         base = f'{n:02d}'
+        chave = f"imoveis/{im['id']}/{base}"
+        sig = assinatura(src)
+        og = os.path.join(destino, 'og.jpg')
+        c = CACHE.get(chave)
+        if c and c['sha'] == sig and all(os.path.exists(os.path.join(OUT, v['arq'])) for v in c['v']) \
+                and (n > 1 or os.path.exists(og)):
+            NOVO_CACHE[chave] = c
+            fotos.append(c)
+            continue
+
+        exige_pillow(f'a foto {nome} do imóvel {im["id"]}')
         with Image.open(src) as bruto:
             img = ImageOps.exif_transpose(bruto).convert('RGB')
         w0, h0 = img.size
@@ -216,15 +240,13 @@ def processa_fotos(im):
                 break
             h = round(h0 * w / w0)
             arq = f'{base}-{alvo}.webp'
-            dst = os.path.join(destino, arq)
-            if not recente(dst, src):
-                img.resize((w, h), Image.LANCZOS).save(dst, 'WEBP', quality=78, method=5)
+            img.resize((w, h), Image.LANCZOS).save(os.path.join(destino, arq), 'WEBP', quality=78, method=5)
             variantes.append({'arq': f"img/imoveis/{im['id']}/{arq}", 'w': w, 'h': h})
-        fotos.append({'v': variantes, 'w': w0, 'h': h0})
         if n == 1:
-            og = os.path.join(destino, 'og.jpg')
-            if not recente(og, src):
-                ImageOps.fit(img, (1200, 630), Image.LANCZOS).save(og, 'JPEG', quality=80, optimize=True)
+            ImageOps.fit(img, (1200, 630), Image.LANCZOS).save(og, 'JPEG', quality=80, optimize=True)
+        c = {'sha': sig, 'v': variantes, 'w': w0, 'h': h0}
+        NOVO_CACHE[chave] = c
+        fotos.append(c)
     return fotos
 
 
@@ -241,56 +263,76 @@ def img_tag(r, foto, sizes, alt='', cls='', lazy=True, ate=None):
     return '<img ' + ' '.join(attrs) + '>'
 
 
-def marca():
-    """Logo: cópia original, versão clara (rodapé) e versão chapada em azul (placa)."""
-    d = os.path.join(OUT, 'img')
-    os.makedirs(d, exist_ok=True)
-    src = os.path.join(ORIG, 'site', 'logo.png')
-    logo = Image.open(src).convert('RGBA')
-    logo.save(os.path.join(d, 'logo.png'), optimize=True)
-    px = logo.load()
-    claro = logo.copy()
-    escuro = logo.copy()
-    pc, pe = claro.load(), escuro.load()
-    for y in range(logo.height):
-        for x in range(logo.width):
-            r, g, b, a = px[x, y]
-            if a == 0:
-                continue
-            if r + g + b < 300:  # azul do logo vira branco no fundo escuro
-                pc[x, y] = (255, 255, 255, a)
-            pe[x, y] = NAVY + (a,)
-    claro.save(os.path.join(d, 'logo-claro.png'), optimize=True)
-    escuro.save(os.path.join(d, 'logo-azul.png'), optimize=True)
+ICONES_PNG = ((32, 'favicon-32.png'), (180, 'apple-touch-icon.png'), (512, 'icon-512.png'))
+MARCA_VERSAO = '-m1'  # mude se alterar o desenho do favicon ou do og.jpg
 
-    # favicon: telhado amarelo sobre o azul do logo
+
+def marca():
+    """Logo: cópia original, versão clara (rodapé), versão chapada em azul (placa) e ícones."""
+    d = os.path.join(OUT, 'img')
+    di = os.path.join(d, 'icones')
+    os.makedirs(di, exist_ok=True)
+
+    # favicon vetorial: telhado amarelo sobre o azul do logo
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
            '<rect width="64" height="64" rx="14" fill="#142742"/>'
            '<path d="M15 34 32 18l17 16" fill="none" stroke="#FFCC29" stroke-width="7.5" '
            'stroke-linecap="round" stroke-linejoin="round"/>'
            '<rect x="25.5" y="37" width="13" height="11" rx="2" fill="#FFCC29"/></svg>')
     open(os.path.join(OUT, 'favicon.svg'), 'w', encoding='utf-8').write(svg)
-    for tam, nome in ((32, 'favicon-32.png'), (180, 'apple-touch-icon.png'), (512, 'icon-512.png')):
-        k = tam / 64
-        big = Image.new('RGBA', (tam * 4, tam * 4), (0, 0, 0, 0))
-        dr = ImageDraw.Draw(big)
-        s = 4 * k
-        dr.rounded_rectangle([0, 0, tam * 4 - 1, tam * 4 - 1], radius=14 * s if nome != 'apple-touch-icon.png' else 0, fill=NAVY)
-        dr.line([(15 * s, 34 * s), (32 * s, 18 * s), (49 * s, 34 * s)], fill=AMARELO, width=round(7.5 * s), joint='curve')
-        for cx, cy in ((15, 34), (49, 34)):
-            rr = 3.75 * s
-            dr.ellipse([cx * s - rr, cy * s - rr, cx * s + rr, cy * s + rr], fill=AMARELO)
-        dr.rounded_rectangle([25.5 * s, 37 * s, 38.5 * s, 48 * s], radius=2 * s, fill=AMARELO)
-        big.resize((tam, tam), Image.LANCZOS).save(os.path.join(OUT, nome))
 
-    # imagem de compartilhamento padrão
-    og = Image.new('RGB', (1200, 630), NAVY)
-    lc = claro.copy()
-    lc.thumbnail((760, 200), Image.LANCZOS)
-    og.paste(lc, ((1200 - lc.width) // 2, (630 - lc.height) // 2 - 20), lc)
-    ImageDraw.Draw(og).rectangle([0, 600, 1200, 630], fill=AMARELO)
-    og.save(os.path.join(d, 'og.jpg'), quality=85)
-    return logo.size
+    src = os.path.join(ORIG, 'site', 'logo.png')
+    sig = assinatura(src, MARCA_VERSAO)
+    saidas = [os.path.join(d, x) for x in ('logo.png', 'logo-claro.png', 'logo-azul.png', 'og.jpg')]
+    saidas += [os.path.join(di, nome) for _, nome in ICONES_PNG]
+    c = CACHE.get('marca')
+    if not (c and c['sha'] == sig and all(os.path.exists(x) for x in saidas)):
+        exige_pillow('o logo')
+        logo = Image.open(src).convert('RGBA')
+        logo.save(os.path.join(d, 'logo.png'), optimize=True)
+        px = logo.load()
+        claro = logo.copy()
+        escuro = logo.copy()
+        pc, pe = claro.load(), escuro.load()
+        for y in range(logo.height):
+            for x in range(logo.width):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                if r + g + b < 300:  # azul do logo vira branco no fundo escuro
+                    pc[x, y] = (255, 255, 255, a)
+                pe[x, y] = NAVY + (a,)
+        claro.save(os.path.join(d, 'logo-claro.png'), optimize=True)
+        escuro.save(os.path.join(d, 'logo-azul.png'), optimize=True)
+
+        for tam, nome in ICONES_PNG:
+            k = tam / 64
+            big = Image.new('RGBA', (tam * 4, tam * 4), (0, 0, 0, 0))
+            dr = ImageDraw.Draw(big)
+            s4 = 4 * k
+            dr.rounded_rectangle([0, 0, tam * 4 - 1, tam * 4 - 1],
+                                 radius=14 * s4 if nome != 'apple-touch-icon.png' else 0, fill=NAVY)
+            dr.line([(15 * s4, 34 * s4), (32 * s4, 18 * s4), (49 * s4, 34 * s4)],
+                    fill=AMARELO, width=round(7.5 * s4), joint='curve')
+            for cx, cy in ((15, 34), (49, 34)):
+                rr = 3.75 * s4
+                dr.ellipse([cx * s4 - rr, cy * s4 - rr, cx * s4 + rr, cy * s4 + rr], fill=AMARELO)
+            dr.rounded_rectangle([25.5 * s4, 37 * s4, 38.5 * s4, 48 * s4], radius=2 * s4, fill=AMARELO)
+            big.resize((tam, tam), Image.LANCZOS).save(os.path.join(di, nome))
+
+        # imagem de compartilhamento padrão
+        og = Image.new('RGB', (1200, 630), NAVY)
+        lc = claro.copy()
+        lc.thumbnail((760, 200), Image.LANCZOS)
+        og.paste(lc, ((1200 - lc.width) // 2, (630 - lc.height) // 2 - 20), lc)
+        ImageDraw.Draw(og).rectangle([0, 600, 1200, 630], fill=AMARELO)
+        og.save(os.path.join(d, 'og.jpg'), quality=85)
+        c = {'sha': sig, 'w': logo.width, 'h': logo.height}
+
+    NOVO_CACHE['marca'] = c
+    for _, nome in ICONES_PNG:
+        shutil.copyfile(os.path.join(di, nome), os.path.join(OUT, nome))
+    return c['w'], c['h']
 
 
 # ---------------------------------------------------------------- layout
@@ -1039,25 +1081,29 @@ def pg_404():
 
 # ---------------------------------------------------------------- redirecionamentos
 
+# URLs do site antigo -> novas (formato _redirects; também gera o vercel.json)
+REGRAS = [
+    ('/noticias', '/'),
+    ('/noticias/*', '/'),
+    ('/correspondente', '/financiamento/#correspondente'),
+    ('/buscar', '/imovel/'),
+    ('/mobile', '/'),
+    ('/mobile/*', '/'),
+    ('/imovel/venda', '/imovel/'),
+    ('/imovel/venda/terreno-residencial/*', '/imovel/?tipo=terreno'),
+    ('/imovel/venda/apartamento/*', '/imovel/?tipo=apartamento'),
+    ('/imovel/venda/casa/*', '/imovel/?tipo=casa'),
+    ('/imovel/venda/terreno/*', '/imovel/?tipo=terreno'),
+    ('/bairro/ribeirao-preto/:bairro', '/imovel/?bairro=:bairro'),
+    ('/bairro', '/imovel/'),
+    ('/condominio/*', '/imovel/'),
+    ('/imovel/4317888/apartamento-venda-ribeirao-preto-sp-campos-eliseos',
+     '/imovel/4317888/apartamento-venda-ribeirao-preto-sp-campos-eliseos-condominio-vitoria-parque-campos-eliseos/'),
+]
+
+
 def redirecionamentos():
-    regras = [
-        ('/noticias', '/'),
-        ('/noticias/*', '/'),
-        ('/correspondente', '/financiamento/#correspondente'),
-        ('/buscar', '/imovel/'),
-        ('/mobile', '/'),
-        ('/mobile/*', '/'),
-        ('/imovel/venda', '/imovel/'),
-        ('/imovel/venda/terreno-residencial/*', '/imovel/?tipo=terreno'),
-        ('/imovel/venda/apartamento/*', '/imovel/?tipo=apartamento'),
-        ('/imovel/venda/casa/*', '/imovel/?tipo=casa'),
-        ('/imovel/venda/terreno/*', '/imovel/?tipo=terreno'),
-        ('/bairro/ribeirao-preto/:bairro', '/imovel/?bairro=:bairro'),
-        ('/bairro', '/imovel/'),
-        ('/condominio/*', '/imovel/'),
-        ('/imovel/4317888/apartamento-venda-ribeirao-preto-sp-campos-eliseos',
-         '/imovel/4317888/apartamento-venda-ribeirao-preto-sp-campos-eliseos-condominio-vitoria-parque-campos-eliseos/'),
-    ]
+    regras = REGRAS
     open(os.path.join(OUT, '_redirects'), 'w', encoding='utf-8').write(
         ''.join(f'{a}  {b}  301\n' for a, b in regras))
 
@@ -1108,6 +1154,31 @@ def extras_servidor():
            '/imovel/4317888/apartamento-venda-ribeirao-preto-sp-campos-eliseos-condominio-vitoria-parque-campos-eliseos/ [L,R=301]',
            '</IfModule>', '']
     open(os.path.join(OUT, '.htaccess'), 'w', encoding='utf-8').write('\n'.join(ht))
+
+    # Vercel (importada pelo GitHub): lê o vercel.json da RAIZ do repositório.
+    # Ele diz como gerar o site (tools/vercel-build.sh), onde fica (site/),
+    # e traz os mesmos cabeçalhos e redirecionamentos dos outros servidores.
+    redir = []
+    for origem, destino in REGRAS:
+        origem = origem[:-2] + '/:resto*' if origem.endswith('/*') else origem
+        for fonte in (origem, origem + '/'):  # com e sem barra final
+            redir.append({'source': fonte, 'destination': destino, 'permanent': True})
+    vercel = {
+        '$schema': 'https://openapi.vercel.sh/vercel.json',
+        'framework': None,
+        'installCommand': '',
+        'buildCommand': 'sh tools/vercel-build.sh',
+        'outputDirectory': 'site',
+        'trailingSlash': True,
+        'headers': [
+            {'source': '/(.*)', 'headers': [{'key': k, 'value': v} for k, v in cab.items()]},
+            {'source': '/img/(.*)', 'headers': [{'key': 'Cache-Control', 'value': 'public, max-age=31536000, immutable'}]},
+        ],
+        'redirects': redir,
+    }
+    with open(os.path.join(ROOT, 'vercel.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(vercel, f, ensure_ascii=False, indent=2)
+        f.write('\n')
 
     open(os.path.join(OUT, 'robots.txt'), 'w', encoding='utf-8').write(
         f'User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n')
@@ -1162,12 +1233,18 @@ def main():
             h.update(open(os.path.join(SRC, sub, f), 'rb').read())
     VERSAO = h.hexdigest()[:8]
 
+    if os.path.exists(CACHE_ARQ):
+        CACHE.update(json.load(open(CACHE_ARQ, encoding='utf-8')))
+    if Image is None:
+        print('Pillow não instalado: usando as imagens já processadas.')
     LOGO_W, LOGO_H = marca()
     print('Processando fotos...')
     fotos = {}
     for im in IMOVEIS:
         fotos[im['id']] = processa_fotos(im)
         print(f"  {im['id']}  {len(fotos[im['id']])} fotos")
+    with open(CACHE_ARQ, 'w', encoding='utf-8') as f:
+        json.dump(NOVO_CACHE, f, ensure_ascii=False, indent=1, sort_keys=True)
 
     pg_inicio(fotos)
     pg_lista(fotos)

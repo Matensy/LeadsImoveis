@@ -53,6 +53,8 @@ Para tirar um imóvel vendido, apague o bloco dele e rode o build de novo.
 Qualquer hospedagem de arquivos estáticos serve. Suba o **conteúdo** da pasta `site/`.
 
 - **GitHub Pages** (configurado): o workflow `.github/workflows/pages.yml` roda o build e publica a cada push na `main`. Em *Settings → Pages*, o *Source* precisa estar em **GitHub Actions**. Para editar um imóvel basta alterar o JSON (e as fotos) e dar push: o site se atualiza sozinho em ~2 min. Para usar o domínio próprio, coloque-o em *Settings → Pages → Custom domain*; o build ajusta as URLs automaticamente. O Pages não envia cabeçalhos personalizados, por isso a CSP também vai numa tag `<meta>` em cada página.
+- **Vercel** (projeto importado do GitHub): a cada push a Vercel lê o `vercel.json` da raiz, roda `tools/vercel-build.sh` (que gera o site com `tools/build.py`) e publica a pasta `site/`, com os cabeçalhos de segurança e os redirecionamentos das URLs antigas. Não precisa configurar nada no painel. O `vercel.json` é gerado pelo build: para mudar redirecionamentos ou cabeçalhos, edite `tools/build.py`, não o JSON.
+  - As fotos já processadas ficam em `site/img/` com um índice (`site/img/cache.json`). O build só reprocessa foto nova ou alterada, então o deploy é rápido e funciona mesmo se o Pillow não instalar na Vercel. Por isso, depois de adicionar fotos, rode o build no seu computador e faça commit da pasta `site/` junto.
 - **Netlify / Cloudflare Pages**: usam os arquivos `_headers` (cabeçalhos de segurança, incluindo CSP) e `_redirects` (URLs do site antigo → novas).
 - **Hospedagem com Apache (Hostinger, Locaweb, cPanel)**: usa o `.htaccess` (mesmas regras). Ele é um arquivo oculto: confira se foi enviado.
 
