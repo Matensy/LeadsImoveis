@@ -579,36 +579,49 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 /* ---------------------------------------------------------------- lightbox */
+/* No estilo dos marketplaces: página escurecida por trás, foto grande no centro,
+   setas em quadrados escuros translúcidos nas laterais e um X simples no canto. */
 
 .lb {
   margin: 0; padding: 0; border: 0;
   width: 100vw; height: 100dvh; max-width: none; max-height: none;
-  background: #0b1424; color: #fff; overflow: hidden;
+  background: transparent; color: #fff; overflow: hidden;
 }
-.lb::backdrop { background: #0b1424; }
+.lb::backdrop { background: rgba(0, 0, 0, .74); }
 .lb__topo {
   position: absolute; inset: 0 0 auto; z-index: 2;
-  display: flex; align-items: center; justify-content: space-between; padding: .75rem 1rem;
-  background: linear-gradient(rgba(11, 20, 36, .85), rgba(11, 20, 36, 0));
+  display: flex; align-items: center; justify-content: space-between;
+  padding: .85rem clamp(.75rem, 2vw, 2rem);
+  pointer-events: none;
 }
-.lb__contador { font-weight: 600; font-variant-numeric: tabular-nums; }
-.lb__trilho {
-  display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior: contain;
-  list-style: none; margin: 0; padding: 0; scrollbar-width: none;
+.lb__topo > * { pointer-events: auto; }
+.lb__contador {
+  padding: .2rem .6rem; border-radius: 99px;
+  background: rgba(0, 0, 0, .55); color: #fff;
+  font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums;
 }
-.lb__trilho::-webkit-scrollbar { display: none; }
-.lb__slide { flex: 0 0 100%; height: 100%; display: grid; place-items: center; padding: 3.75rem .5rem 1rem; scroll-snap-align: center; scroll-snap-stop: always; }
-.lb__slide img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
+.lb .botao-icone { width: 44px; height: 44px; background: transparent; color: #fff; border-radius: 6px; }
+.lb .botao-icone .ico { width: 1.9rem; height: 1.9rem; }
+.lb .botao-icone:hover { background: rgba(255, 255, 255, .12); }
+
+.lb__trilho { position: absolute; inset: 0; list-style: none; margin: 0; padding: 0; }
+.lb__slide { position: absolute; inset: 0; padding: 3.75rem .5rem 1.5rem; }
+.lb__slide[hidden] { display: none; }
+/* Ocupa a área toda e encolhe a foto pra caber inteira, sem cortar nem ampliar */
+.lb__slide img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+@media (min-width: 768px) { .lb__slide { padding: 3rem 6.5rem 2.5rem; } }
+
 .lb__nav {
   position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
-  width: 52px; height: 52px; display: grid; place-items: center;
-  background: rgba(255, 255, 255, .14); color: #fff; border: 0; border-radius: 50%; cursor: pointer;
+  width: 44px; height: 44px; display: grid; place-items: center;
+  background: rgba(0, 0, 0, .45); color: #fff;
+  border: 0; border-radius: 4px; cursor: pointer;
+  transition: background-color .15s;
 }
-.lb__nav:hover { background: rgba(255, 255, 255, .26); }
-.lb__nav .ico { width: 1.6rem; height: 1.6rem; }
-.lb__nav--esq { left: 1rem; }
-.lb__nav--dir { right: 1rem; }
-@media (hover: none) { .lb__nav { display: none; } }
+.lb__nav:hover { background: rgba(0, 0, 0, .75); }
+.lb__nav .ico { width: 1.5rem; height: 1.5rem; }
+.lb__nav--esq { left: clamp(.5rem, 2vw, 2rem); }
+.lb__nav--dir { right: clamp(.5rem, 2vw, 2rem); }
 
 /* ---------------------------------------------------------------- formulários e páginas institucionais */
 

@@ -7,7 +7,6 @@
   const $ = (sel, ctx = document) => ctx.querySelector(sel);
   const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
   const brl = (n) => 'R$ ' + Math.round(n).toLocaleString('pt-BR');
-  const semMovimento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ------------------------------------------------------------ menu */
   const menu = $('#menu');
@@ -145,31 +144,76 @@
       quadro = requestAnimationFrame(() => { contador.textContent = `${atual(trilho) + 1} / ${total}`; });
     }, { passive: true });
 
-    let quadroLb = 0;
-    lbTrilho.addEventListener('scroll', () => {
-      cancelAnimationFrame(quadroLb);
-      quadroLb = requestAnimationFrame(() => { lbContador.textContent = `${atual(lbTrilho) + 1} / ${total}`; });
-    }, { passive: true });
+    // Lightbox: mostra uma foto por vez. O índice fica numa variável, então
+    // cada clique/tecla avança exatamente uma foto, sem depender de rolagem.
+    const slides = Array.from(lbTrilho.children);
+    let foto = 0;
+    const mostrar = (i) => {
+      foto = (i + total) % total; // do fim volta pro começo e vice-versa
+      slides.forEach((s, k) => { s.hidden = k !== foto; });
+      // pré-carrega as vizinhas para a próxima troca ser instantânea
+      [foto - 1, foto + 1].forEach((k) => {
+        const img = $('img', slides[(k + total) % total]);
+        if (img) img.loading = 'eager';
+      });
+      lbContador.textContent = `${foto + 1} / ${total}`;
+    };
 
     const abrir = (i) => {
+      mostrar(Math.min(Math.max(0, i), total - 1));
       lb.showModal();
       document.documentElement.style.overflow = 'hidden';
-      const idx = Math.min(Math.max(0, i), total - 1);
-      requestAnimationFrame(() => {
-        lbTrilho.scrollTo({ left: idx * lbTrilho.clientWidth, behavior: 'auto' });
-        lbContador.textContent = `${idx + 1} / ${total}`;
-      });
     };
-    const passo = (dir) => lbTrilho.scrollBy({ left: dir * lbTrilho.clientWidth, behavior: semMovimento ? 'auto' : 'smooth' });
 
     $$('[data-foto]', galeria).forEach((b) => b.addEventListener('click', () => abrir(Number(b.dataset.foto) || 0)));
-    $('[data-lb-ant]', lb).addEventListener('click', () => passo(-1));
-    $('[data-lb-prox]', lb).addEventListener('click', () => passo(1));
+    $('[data-lb-ant]', lb).addEventListener('click', () => mostrar(foto - 1));
+    $('[data-lb-prox]', lb).addEventListener('click', () => mostrar(foto + 1));
     $$('[data-fecha]', lb).forEach((b) => b.addEventListener('click', () => lb.close()));
-    lb.addEventListener('close', () => document.documentElement.style.removeProperty('overflow'));
     lb.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') { e.preventDefault(); passo(1); }
-      if (e.key === 'ArrowLeft') { e.preventDefault(); passo(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); mostrar(foto + 1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); mostrar(foto - 1); }
+    });
+
+    // Arrastar para o lado no celular. Usa eventos de toque (não bloqueiam o
+    // zoom de pinça) e ignora o gesto quando a tela está ampliada.
+    let toque = null;
+    lb.addEventListener('touchstart', (e) => {
+      toque = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    }, { passive: true });
+    lb.addEventListener('touchend', (e) => {
+      if (!toque || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - toque.x;
+      const dy = e.changedTouches[0].clientY - toque.y;
+      toque = null;
+      const ampliada = window.visualViewport && window.visualViewport.scale > 1.05;
+      if (!ampliada && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) mostrar(foto + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+
+    // Sem fundo, a página fica visível: clicar fora da foto fecha o visualizador.
+    // A <img> ocupa a área toda (object-fit: contain), então calcula onde a foto
+    // aparece de fato para saber se o clique foi nela ou nas bordas vazias.
+    const naFoto = (img, x, y) => {
+      if (!img.naturalWidth) return true;
+      const r = img.getBoundingClientRect();
+      const prop = img.naturalWidth / img.naturalHeight;
+      let w = r.width;
+      let h = r.height;
+      if (w / h > prop) w = h * prop; else h = w / prop;
+      const x0 = r.left + (r.width - w) / 2;
+      const y0 = r.top + (r.height - h) / 2;
+      return x >= x0 && x <= x0 + w && y >= y0 && y <= y0 + h;
+    };
+    lb.addEventListener('click', (e) => {
+      const alvo = e.target;
+      if (alvo.closest('button, .lb__contador')) return;
+      if (alvo.tagName === 'IMG' && naFoto(alvo, e.clientX, e.clientY)) return;
+      lb.close();
+    });
+
+    // Ao fechar, o carrossel da página fica na última foto vista (no celular)
+    lb.addEventListener('close', () => {
+      document.documentElement.style.removeProperty('overflow');
+      if (trilho.scrollWidth > trilho.clientWidth + 1) trilho.scrollTo({ left: foto * trilho.clientWidth, behavior: 'auto' });
     });
   }
 
